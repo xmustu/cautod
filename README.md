@@ -18,20 +18,23 @@ cd cautod_fastapi
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 # 按需配置 .env.dev（数据库、Redis、QWEN_* 等）
-uvicorn main:app --reload --port 8081
+uvicorn main:app --reload --port 8000
 ```
 
-内置 AI CAD 联调页：`http://127.0.0.1:8081/api/ai-cad-studio`
+与前端联调约定后端端口为 **8000**（与 `frontend/vite.config.js` 默认代理一致）。
+
+内置 AI CAD 联调页：`http://127.0.0.1:8000/api/ai-cad-studio`
 
 ### 前端
 
 ```bash
 cd frontend
+cp .env.development.example .env.development
 npm install
 npm run dev
 ```
 
-将前端开发代理中的 API 基地址指向后端（例如 `http://127.0.0.1:8081`），与现有 `cautod_fastapi` 路由对齐即可。
+开发时 axios 使用 `VITE_API_URL=/api`，由 Vite 将 `/api`、`/files` 代理到 `VITE_PROXY_TARGET`（默认 `http://127.0.0.1:8000`）。若后端端口不同，改 `.env.development` 中的 `VITE_PROXY_TARGET` 即可。
 
 ## 与独立仓库的关系
 

@@ -23,8 +23,8 @@ import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  // 后端代理目标：在容器中通过环境变量覆盖（例如 http://cautod_fastapi:8080）
-  const proxyTarget = env.VITE_PROXY_TARGET || "http://127.0.0.1:8080";
+  // 后端代理目标：本地默认 8000（与 cautod_fastapi 启动端口一致）；容器内可用 VITE_PROXY_TARGET 覆盖
+  const proxyTarget = env.VITE_PROXY_TARGET || "http://127.0.0.1:8000";
   return {
     plugins: [react()],
     resolve: {
