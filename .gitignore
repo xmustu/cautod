@@ -1,0 +1,18 @@
+# 根目录通用忽略
+.DS_Store
+*.log
+
+# 前端
+frontend/node_modules/
+frontend/dist/
+
+# 后端常见本地文件（若出现在根路径）
+**/__pycache__/
+**/.venv/
+**/db.sqlite3
+
+# 勿提交本地密钥与环境
+cautod_fastapi/.env.dev
+cautod_fastapi/.env.prod
+frontend/.env.development
+frontend/.env.production

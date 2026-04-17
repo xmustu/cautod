@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI CAD Studio</title>
+  <style>
+    :root { --bg:#f5f6fa; --fg:#202430; --sub:#616b80; --line:#dbe1ee; --panel:#fff; --btn:#2f6bff; }
+    body { font-family: Arial, sans-serif; margin: 0; background: var(--bg); color: var(--fg); }
+    .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+    .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .muted { color: var(--sub); font-size: 13px; }
+    textarea { width: 100%; min-height: 130px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+    select,input { padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+    button { border: 0; border-radius: 8px; padding: 9px 14px; background: var(--btn); color: #fff; cursor: pointer; }
+    button.secondary { background: #4f596d; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 8px; overflow: auto; max-height: 320px; }
+    .list { margin: 8px 0 0; padding-left: 18px; }
+    .list li { margin: 4px 0; }
+    .tag { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>AI CAD Studio（生产联调版）</h2>
+    <p class="muted">支持 cadquery/solidworks 工具路由、cadquery 代码库索引同步、模型结果与轨迹查看。</p>
+    <div class="grid">
+      <div class="card">
+        <h3>请求面板</h3>
+        <div class="row" style="margin-bottom: 8px;">
+          <label>工具路由</label>
+          <select id="tool">
+            <option value="auto">auto</option>
+            <option value="cadquery">cadquery</option>
+            <option value="solidworks">solidworks</option>
+          </select>
+          <span id="statusTag" class="tag">就绪</span>
+        </div>
+        <textarea id="prompt" placeholder="示例：生成一个长度120、宽60、高30的底座，中间打一个半径10的通孔"></textarea>
+        <div class="row" style="margin-top: 10px;">
+          <button id="runBtn">生成 3D 模型</button>
+          <button id="syncBtn" class="secondary">同步 cadquery 知识库</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>产出文件</h3>
+        <ul id="files" class="list"></ul>
+        <h3>知识检索</h3>
+        <ul id="knowledge" class="list"></ul>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 16px;">
+      <h3>执行摘要</h3>
+      <pre id="summary">等待执行...</pre>
+    </div>
+    <div class="card" style="margin-top: 16px;">
+      <h3>工具轨迹</h3>
+      <pre id="trace">等待执行...</pre>
+    </div>
+  </div>
+
+  <script>
+    const runBtn = document.getElementById("runBtn");
+    const syncBtn = document.getElementById("syncBtn");
+    const promptInput = document.getElementById("prompt");
+    const toolInput = document.getElementById("tool");
+    const statusTag = document.getElementById("statusTag");
+    const summaryBox = document.getElementById("summary");
+    const traceBox = document.getElementById("trace");
+    const filesList = document.getElementById("files");
+    const knowledgeList = document.getElementById("knowledge");
+
+    function setStatus(text) {
+      statusTag.textContent = text;
+    }
+
+    function renderList(target, items, formatter) {
+      target.innerHTML = "";
+      if (!items || items.length === 0) {
+        target.innerHTML = "<li>暂无</li>";
+        return;
+      }
+      items.forEach((it) => {
+        const li = document.createElement("li");
+        li.innerHTML = formatter(it);
+        target.appendChild(li);
+      });
+    }
+
+    function renderFileLinks(sessionId, outputFiles) {
+      const items = Object.entries(outputFiles || {}).map(([k, v]) => ({ k, v }));
+      renderList(filesList, items, (item) => {
+        const fileName = (item.v || "").split("/").pop();
+        const url = `/api/ai-cad/files/${sessionId}/${fileName}`;
+        const previewBtn = `<button class="secondary" onclick="window.open('${url}', '_blank')">预览</button>`;
+        const downloadBtn = `<button onclick="window.location.href='${url}'">下载</button>`;
+        return `<b>${item.k}</b>: <code>${fileName}</code> ${previewBtn} ${downloadBtn}`;
+      });
+    }
+
+    runBtn.addEventListener("click", async () => {
+      const prompt = promptInput.value.trim();
+      if (!prompt) {
+        summaryBox.textContent = "请输入需求。";
+        return;
+      }
+
+      setStatus("执行中");
+      summaryBox.textContent = "执行中...";
+      traceBox.textContent = "执行中...";
+      try {
+        const submitRes = await fetch("/api/ai-cad/generate/async", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt,
+            model_format: "step",
+            preferred_tool: toolInput.value
+          }),
+        });
+        if (!submitRes.ok) throw new Error(await submitRes.text());
+        const submitData = await submitRes.json();
+        const jobId = submitData.job_id;
+
+        let data = null;
+        for (let i = 0; i < 120; i++) {
+          const s = await fetch(`/api/ai-cad/generate/status/${jobId}`);
+          if (!s.ok) throw new Error(await s.text());
+          const statusData = await s.json();
+          setStatus(`任务状态: ${statusData.status}`);
+          if (statusData.status === "done") {
+            data = statusData.result;
+            break;
+          }
+          if (statusData.status === "failed") {
+            throw new Error(statusData.error || "任务失败");
+          }
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        if (!data) throw new Error("任务超时");
+
+        summaryBox.textContent = data.summary || "";
+        traceBox.textContent = JSON.stringify(data.tool_trace || [], null, 2);
+        renderFileLinks(data.session_id, data.output_files || {});
+        renderList(knowledgeList, data.retrieved_knowledge || [], (item) => `<b>${item.source}</b>: ${item.content.slice(0, 140)}...`);
+        setStatus("完成");
+      } catch (err) {
+        setStatus("失败");
+        summaryBox.textContent = "请求失败: " + String(err);
+      }
+    });
+
+    syncBtn.addEventListener("click", async () => {
+      setStatus("同步知识库中");
+      try {
+        const res = await fetch("/api/ai-cad/knowledge/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({})
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+        traceBox.textContent = JSON.stringify(data, null, 2);
+        setStatus("知识库已更新");
+      } catch (err) {
+        setStatus("同步失败");
+        traceBox.textContent = "知识库同步失败: " + String(err);
+      }
+    });
+  </script>
+</body>
+</html>
