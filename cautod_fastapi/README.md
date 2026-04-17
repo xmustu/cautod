@@ -49,7 +49,7 @@ python -m pip install -r requirements.txt
 ## 启动服务
 
 ```bash
-uvicorn main:app --reload --port 8081
+uvicorn main:app --reload --port 8000
 ```
 
 ## AI CAD 接口
@@ -94,7 +94,7 @@ uvicorn main:app --reload --port 8081
 
 ### 方式 A：先用内置联调页面（最快）
 
-访问：`http://127.0.0.1:8081/api/ai-cad-studio`
+访问：`http://127.0.0.1:8000/api/ai-cad-studio`
 
 页面支持：
 
